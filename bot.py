@@ -48,11 +48,20 @@ logger = logging.getLogger(__name__)
 TIMEZONE = pytz.timezone("America/Sao_Paulo")
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 
+# Configuração da doação — preencha via variáveis de ambiente.
+# PIX_CHAVE: sua chave Pix (CPF, e-mail, celular ou chave aleatória)
+# PIX_NOME: nome do titular da chave (aparece para a pessoa conferir)
+# DOACAO_LINK: link opcional de uma página externa (Livepix, Apoia.se, PayPal...)
+PIX_CHAVE = os.environ.get("PIX_CHAVE", "").strip()
+PIX_NOME = os.environ.get("PIX_NOME", "").strip()
+DOACAO_LINK = os.environ.get("DOACAO_LINK", "").strip()
+
 # Textos dos botões do menu fixo (ReplyKeyboard)
 MENU_SIGNO = "🌟 Escolher Signo"
 MENU_HORARIO = "⏰ Definir Horário"
 MENU_HOJE = "🔮 Ver Horóscopo de Hoje"
 MENU_PARAR = "⏸️ Parar Notificações"
+MENU_DOAR = "💖 Apoiar o Projeto"
 MENU_AJUDA = "❓ Ajuda"
 
 
@@ -61,6 +70,7 @@ def menu_principal() -> ReplyKeyboardMarkup:
     botoes = [
         [KeyboardButton(MENU_SIGNO), KeyboardButton(MENU_HORARIO)],
         [KeyboardButton(MENU_HOJE)],
+        [KeyboardButton(MENU_DOAR)],
         [KeyboardButton(MENU_PARAR), KeyboardButton(MENU_AJUDA)],
     ]
     return ReplyKeyboardMarkup(botoes, resize_keyboard=True)
@@ -159,13 +169,49 @@ async def parar_notificacoes(update: Update, context: ContextTypes.DEFAULT_TYPE)
     )
 
 
+async def mostrar_doacao(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not PIX_CHAVE and not DOACAO_LINK:
+        await update.message.reply_text(
+            "A doação ainda não foi configurada por aqui, mas obrigado pela "
+            "intenção! 💖"
+        )
+        return
+
+    partes = ["💖 *Apoie este projeto!*\n"]
+    partes.append(
+        "Este bot é mantido de forma independente. Se ele te ajuda no dia a "
+        "dia, considere fazer uma doação — qualquer valor ajuda a manter o "
+        "projeto no ar. 🙏\n"
+    )
+
+    if PIX_CHAVE:
+        titular = f" ({PIX_NOME})" if PIX_NOME else ""
+        partes.append(
+            f"*Chave Pix{titular}:*\n`{PIX_CHAVE}`\n"
+            "_(toque na chave acima para copiar)_"
+        )
+
+    texto = "\n".join(partes)
+
+    botoes = None
+    if DOACAO_LINK:
+        botoes = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔗 Doar por outro meio", url=DOACAO_LINK)]]
+        )
+
+    await update.message.reply_text(
+        texto, parse_mode=ParseMode.MARKDOWN, reply_markup=botoes
+    )
+
+
 async def mostrar_ajuda(update: Update, context: ContextTypes.DEFAULT_TYPE):
     texto = (
         "*Como usar:*\n\n"
         f"{MENU_SIGNO} — escolher ou trocar seu signo\n"
         f"{MENU_HORARIO} — escolher o horário do envio diário\n"
         f"{MENU_HOJE} — ver o horóscopo de hoje na hora\n"
-        f"{MENU_PARAR} — pausar os envios diários\n\n"
+        f"{MENU_PARAR} — pausar os envios diários\n"
+        f"{MENU_DOAR} — apoiar o projeto com uma doação\n\n"
         "É só usar os botões fixos do menu, sem precisar digitar nada!"
     )
     await update.message.reply_text(texto, parse_mode=ParseMode.MARKDOWN)
@@ -245,6 +291,7 @@ def main():
     app.add_handler(MessageHandler(filters.Text([MENU_HORARIO]), mostrar_escolha_horario))
     app.add_handler(MessageHandler(filters.Text([MENU_HOJE]), enviar_hoje))
     app.add_handler(MessageHandler(filters.Text([MENU_PARAR]), parar_notificacoes))
+    app.add_handler(MessageHandler(filters.Text([MENU_DOAR]), mostrar_doacao))
     app.add_handler(MessageHandler(filters.Text([MENU_AJUDA]), mostrar_ajuda))
 
     # Botões inline (signo e horário)
